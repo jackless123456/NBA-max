@@ -11159,34 +11159,6 @@ window.trsPick=id=>{const S=SZ.S,p=SZ.PL[id];if(!S||!p||p.tm===S.me||!SZ.AB.incl
 .tq-e{font-size:12.5px;color:#9aa8bf;padding:6px 4px}
 `;document.head.appendChild(st);}
 
-/* ================= 交易：潛力新秀保護 =================
-   23 歲以下、潛力 ★5／★4 的球員，球隊不輕易送走（不是不能換，是要付很高的代價）：
-   ★5 多要 6 成、★4 多要 3 成 5；重建中的球隊更捨不得，再多 1 成 5。
-   跟「球星保護／年輕主力」取比較高的那個，不疊加。
-   1. 你跟電腦交易（sui25 的 trEval 外掛）與電腦之間互相交易（sui14）都走 keepPrem，所以兩邊一致。
-   2. 電腦主動打來的提案，不會拿自己的潛力新秀出來換。
-   只改交易判斷，比賽計算不動。 */
-const PRS_V={5:.6,4:.35},PRS_BUILD=.15,PRS_AGE=23;
-function prosPrem(p){if(!p||!p.tm||!SZ.AB.includes(p.tm)||p.age>PRS_AGE||!SZ.potStar)return 0;const v=PRS_V[SZ.potStar(p.id)]||0;if(!v)return 0;return v+(stance(p.tm)==='build'?PRS_BUILD:0);}
-const isPros=p=>prosPrem(p)>0;
-{const _kp48=keepPrem;keepPrem=function(p){return Math.max(_kp48(p),prosPrem(p));};}
-{const _gen48=trGenOffer;trGenOffer=function(){for(let i=0;i<4;i++){const o=_gen48.apply(this,arguments);if(!o)return o;const X=o.X||o;if(!(X.th||[]).some(id=>isPros(SZ.PL[id])))return o;const S=SZ.S;if(S.call===o)S.call=null;}return null;};}
-window.__pros={prem:id=>prosPrem(SZ.PL[id]),keep:id=>keepPrem(SZ.PL[id]),gen:()=>trGenOffer()};
-/* ---- 講清楚為什麼不換：對方總管會說出潛力新秀要什麼代價 ---- */
-{const _why48=trWhy;trWhy=function(X,E){const P=id=>SZ.PL[id],st=E.st,ins=X.me.map(P).filter(Boolean);
- const pr=X.th.map(P).filter(p=>p&&isPros(p)).sort((a,b)=>prosPrem(b)-prosPrem(a))[0];if(!pr)return _why48(X,E);
- if(st==='build'&&ins.length&&ins.every(p=>p.age>=29))return _why48(X,E);if(st==='win'&&!ins.length)return _why48(X,E);
- const nm=pr.zh.split('・').pop(),young=ins.some(p=>p.age<=24&&SZ.ovr(p)>=74);
- if(!ins.length)return `${nm}是我們的未來，光靠選秀權不夠。要談，就拿能上場的年輕主力來。`;
- if(!young)return `${nm}是我們的未來。你給的人，對他這種年輕人來說分量不夠——要談就拿年輕主力，再加上首輪籤。`;
- return `${nm}是我們的未來，這個價碼還差得遠。年輕主力我們看到了，但還得再加碼，像是首輪籤。`;};}
-/* ---- 交易畫面：勾到對方的潛力新秀時，先提醒會多要多少 ---- */
-{const _tb48=trBuild;trBuild=function(){const h=_tb48.apply(this,arguments);try{if(!TRX)return h;const L=TRX.th.map(id=>SZ.PL[id]).filter(p=>p&&isPros(p));if(!L.length)return h;
-  const tip=L.map(p=>`<b>${p.zh.split('・').pop()}</b>（潛力 ★${SZ.potStar(p.id)}・${p.age} 歲）`).join('、'),top=Math.max(...L.map(p=>keepPrem(p)));
-  const line=`<div class="tq-pros">🔒 ${tip} 是對方很看重的潛力新秀：對方會多要大約 <b>${(t=>Math.floor(t)+' 成'+(t%1?' 5':''))(Math.round(top*20)/2)}</b> 的回報。通常要年輕主力加首輪籤才談得成。</div>`;
-  const a='<div class="trs"><div class="trm">';return h.indexOf(a)>=0?h.replace(a,'<div class="trs">'+line+'<div class="trm">'):h;}catch(e){console.warn('pros tip',e);return h;}};}
-{const st=document.createElement('style');st.textContent=`.tq-pros{font-size:12px;line-height:1.5;color:#ffe2a8;background:linear-gradient(90deg,rgba(255,207,106,.16),rgba(255,207,106,.04));border:1px solid rgba(255,207,106,.4);border-radius:9px;padding:5px 9px;margin-bottom:6px}.tq-pros b{color:#ffcf6a}`;document.head.appendChild(st);}
-
 /* ===== 客場飯店房間：加「📅 月曆」（用辦公室同一個月曆 nxCal，含模擬到某天） =====
    搭機／搭巴士途中（TRVL.busy）或快轉中（NX.busy）不能開。 */
 {const _dr49=drawRoom;drawRoom=function(){const r=_dr49.apply(this,arguments);try{const e=$('rmEnd');if(e&&!$('rmCal')){e.insertAdjacentHTML('beforebegin','<button class="bk" id="rmCal">📅 月曆</button>');
