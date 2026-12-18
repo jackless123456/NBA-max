@@ -11187,6 +11187,11 @@ window.__pros={prem:id=>prosPrem(SZ.PL[id]),keep:id=>keepPrem(SZ.PL[id]),gen:()=
   const a='<div class="trs"><div class="trm">';return h.indexOf(a)>=0?h.replace(a,'<div class="trs">'+line+'<div class="trm">'):h;}catch(e){console.warn('pros tip',e);return h;}};}
 {const st=document.createElement('style');st.textContent=`.tq-pros{font-size:12px;line-height:1.5;color:#ffe2a8;background:linear-gradient(90deg,rgba(255,207,106,.16),rgba(255,207,106,.04));border:1px solid rgba(255,207,106,.4);border-radius:9px;padding:5px 9px;margin-bottom:6px}.tq-pros b{color:#ffcf6a}`;document.head.appendChild(st);}
 
+/* ===== 客場飯店房間：加「📅 月曆」（用辦公室同一個月曆 nxCal，含模擬到某天） =====
+   搭機／搭巴士途中（TRVL.busy）或快轉中（NX.busy）不能開。 */
+{const _dr49=drawRoom;drawRoom=function(){const r=_dr49.apply(this,arguments);try{const e=$('rmEnd');if(e&&!$('rmCal')){e.insertAdjacentHTML('beforebegin','<button class="bk" id="rmCal">📅 月曆</button>');
+  $('rmCal').onclick=()=>{if((typeof TRVL!=='undefined'&&TRVL.busy)||NX.busy)return;CALM=null;nxCal();};}}catch(er){console.warn('rmCal',er);}return r;};}
+
 }
 </script><script>
 /* 離線版：第一次開啟後存在手機裡；之後沒網路也能開。新版本在背景下載完整才會換上。 */
