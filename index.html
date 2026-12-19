@@ -3984,7 +3984,13 @@ function trEval(X){const S=SZ.S,st=stance(X.t),P=id=>SZ.PL[id],np=needPos(X.t),S
  const rel=(S.rel||{})[X.t]||0,riv=SZ.isRival(S.me,X.t);let need=1.05+(riv?.12:0)-rel*.03;
  /* 30 歲以下、非重建隊的球星，sui25 的「當家球星／前段球星」加價已經處理，這裡不重複加 */if(top&&(top.age>30||st==='build')){if(o>=88)need+=TRK.n88;else if(o>=84)need+=TRK.n84;}
  return {inV,outV,need,ratio:outV>0?inV/outV:9,st,riv,np};}
-function trMood(r){return r>=1.15?['😀','很有興趣','g']:r>=.98?['🙂','可以談','g']:r>=.85?['😐','差一點','y']:['😠','差很多','r'];}
+/* 心情跟打電話的實際決定一致：會答應＝直接成交；有機會＝要談（堅持原案不一定讓步）；差一點＝要加碼；差很多＝直接拒絕 */
+function trMood(r,E){const n=E&&E.need?E.need:1.05;return r>=n?['😀','會答應','g']:r>=n*.95?['🙂','有機會談成','g']:r>=n*.85?['😐','差一點','y']:['😠','差很多','r'];}
+/* 堅持原案時對方會不會讓步：差得越少、關係越好、越接近截止日越容易；宿敵比較硬。同一天同一筆結果固定 */
+function trHold(X,E){const S=SZ.S,rel=(S.rel||{})[X.t]||0,g=Math.max(0,Math.min(1,(E.ratio/E.need-.95)/.05));
+ let p=.3+.45*g+rel*.08+(S.day>=TDL-14&&S.day<=TDL?.12:0)-(SZ.isRival(S.me,X.t)?.15:0);p=Math.max(.1,Math.min(.9,p));
+ const k=JSON.stringify([X.t,X.me.slice().sort(),X.mk.slice().sort(),X.th.slice().sort(),X.tk.slice().sort(),S.yr,S.day]);let h=2166136261;for(let i=0;i<k.length;i++){h^=k.charCodeAt(i);h=Math.imul(h,16777619);}
+ return ((h>>>0)%10000)/10000<p;}
 function trWhy(X,E){const P=id=>SZ.PL[id],ins=X.me.map(P),st=E.st;
  if(st==='build'&&ins.length&&ins.every(p=>p.age>=29))return '我們在重建，你給的都是老將，對我們沒用。';
  if(st==='win'&&!ins.length)return '我們今年要拚冠軍，要的是能上場的人，不是選秀權。';
@@ -4025,7 +4031,7 @@ window.trTog=(k,id)=>{typeof tmReset==='function'&&tmReset();const a=TRX[k],i=a.
 window.trClear=()=>{typeof tmReset==='function'&&tmReset();if(TRX){TRX.me=[];TRX.mk=[];TRX.th=[];TRX.tk=[];}pc('trade');};
 window.trBack=()=>{typeof tmReset==='function'&&tmReset();TRV='list';TRX=null;pc('trade');};
 function trRow(p,k,on){const nt=hasNTC(p.id);return `<tr class="${on?'sel':''}" onclick="trTog('${k}','${p.id}')"><td><i class="chk"></i></td><td class="nm"><a class="pl" onclick="event.stopPropagation();nxPC('${p.id}')" style="color:${TC[p.tier]||'#fff'}">${p.zh.split('・').pop()}</a>${nt?' <span class="tg y" title="不可交易條款">🛡 否決權</span>':''}${SZ.isIcon&&SZ.isIcon(p.id)?' <span class="tg y" title="隊魂">👑 隊魂</span>':''}${k==='me'&&typeof tmLkBtn==='function'?tmLkBtn(p.id):''}</td><td>${p.pos}</td><td>${p.age}</td><td class="vv">${m1(p.sal)}×${p.yrs}</td></tr>`;}
-function trBuild(){const S=SZ.S,X=TRX,t=SZ.TM(X.t),c=trCheck(X),E=trEval(X),md=trMood(E.ratio),s=SMN[E.st];
+function trBuild(){const S=SZ.S,X=TRX,t=SZ.TM(X.t),c=trCheck(X),E=trEval(X),md=trMood(E.ratio,E),s=SMN[E.st];
  const mine=SZ.roster(S.me).slice().sort((a,b)=>b.sal-a.sal),theirs=SZ.roster(X.t).slice().sort((a,b)=>b.sal-a.sal);
  const pk=(ab,k)=>pkOf(ab).slice().sort((a,b)=>a.yr-b.yr||a.rd-b.rd).map(q=>`<button class="pk ${TRX[k].includes(q.id)?'on':''}" onclick="trTog('${k}','${q.id}')">${pkName(q)}<small>${pkTag(q)}</small></button>`).join('')||'<small style="color:#8f9bb3">沒有選秀權</small>';
  const any=X.me.length+X.mk.length+X.th.length+X.tk.length;
@@ -4077,10 +4083,10 @@ window.trCall=async()=>{const S=SZ.S,X=JSON.parse(JSON.stringify(TRX));if(!trChe
   if(E.ratio>=E.need){await C.say('a',gmL('acc',c));const icn=X.me.filter(id=>SZ.isIcon&&SZ.isIcon(id));const i=await C.ask([['成交',icn.length?`⚠️ 送走隊魂 ${SZ.PL[icn[0]].zh.split('・').pop()}：老闆滿意度 -15`:'送交聯盟'],['等等，我再想想','']]);if(i===1){await C.say('me','我再想想。');await C.say('a',gmL('bye',c));C.end();return;}
    if(!(await trNTC(X,C))){await C.say('a',gmL('ntcNo',c));C.end('🛡 球員行使否決權，交易取消');return;}
    nxDealTR(X);await C.say('a',pickL('fx1',['我把交易確認書傳真到你辦公室，你簽完我們就跟聯盟開電話會議。','文件我馬上傳過去。簽好之後聯盟會安排三方通話。','好，我這邊傳真交易確認書過去，今天之內要跟聯盟確認。']));C.end(null,()=>dealGuide());return;}
-  if(E.ratio>=E.need*.85){const gap=E.need*E.outV-E.inV,ad=trAdd(X,gap,E.st);if(ad.length){c.add=ad[0].n;await C.say('a',gmL('ctr',c));
+  if(E.ratio>=E.need*.85){const gap=E.need*E.outV-E.inV,ad=trAdd(X,gap,E.st);if(ad.length||E.ratio>=E.need*.95){c.add=ad.length?ad[0].n:'';await C.say('a',ad.length?gmL('ctr',c):pickL('ctr0',['還差一點點。你那邊還能再動一下嗎？','這個價碼我還不太能接受，你們要不要再想想？','差不多了，但我還沒辦法點頭。']));
     const opts=ad.map(x=>[`好，加上 ${x.n}`,x.t==='k'?'選秀權':'球員']);opts.push(['不加，維持原案','賭他讓步']);opts.push(['算了','掛電話']);const i=await C.ask(opts);
     if(i<ad.length){const x=ad[i];if(x.t==='k')X.mk.push(x.id);else X.me.push(x.id);const ck=trCheck(X);if(!ck.ok){if(x.t==='k')X.mk.pop();else X.me.pop();await C.say('a',`加了之後不符合規定：${ck.E[0]}。我們回到原案。`);round--;continue;}await C.say('me',`加上 ${x.n}。`);E=trEval(X);continue;}
-    if(i===ad.length){await C.say('me','原案就是我們的極限。');if(E.ratio>=E.need*.95&&!E.bb){/* 競標中不會讓步 */await C.say('a',gmL('hold',c));E.ratio=E.need;round--;continue;}await C.say('a',gmL('holdNo',c));break;}
+    if(i===ad.length){await C.say('me','原案就是我們的極限。');if(E.ratio>=E.need*.95&&!E.bb&&trHold(X,E)){/* 競標中不會讓步 */await C.say('a',gmL('hold',c));E.ratio=E.need;round--;continue;}await C.say('a',gmL('holdNo',c));break;}
     await C.say('me','那就算了。');await C.say('a',gmL('bye',c));C.end();return;}}
   c.why=trWhy(X,E);await C.say('a',gmL('no',c));break;}
  if(!C.closed()){S.rel[X.t]=Math.max(-3,rl-1);if(S.rel[X.t]<=-3){(S.trCool=S.trCool||{})[X.t]=S.day+7;}await C.say('a',gmL('bye',c));C.end(S.rel[X.t]<=-3?`😠 ${SZ.TM(X.t).zh}總管 7 天內不接你電話`:'交易沒談成',()=>{TRV='build';TRX=X;});}};
@@ -11423,7 +11429,7 @@ function trMatch(X0,opt){opt=opt||{};const S=SZ.S,me=S.me,ab=X0.t,st=stance(ab),
    let E=trEval(X);if(E.ratio<Math.max(E.need,hot?1.15:0))continue;valOk=true;
    if(!trCheck(X).ok){if(!tmFill(X,lock)){salFail=true;const ck=trCheck(X);if(/名單/.test(ck.E[0]||''))rosterFail=ck.E[0];continue;}E=trEval(X);if(E.ratio<Math.max(E.need,hot?1.15:0))continue;}
    const sig=X.me.slice().sort().join()+'|'+X.mk.slice().sort().join()+'|'+X.th.slice().sort().join();if(seen.has(sig))continue;if(res.some(r=>r.X.me.every(i=>X.me.includes(i))&&r.X.mk.every(i=>X.mk.includes(i))&&r.X.th.every(i=>X.th.includes(i))))continue;/* 只是在別的方案上多送東西，不列 */seen.add(sig);
-   res.push({mode:mk,label,X,ratio:E.ratio,line:tkDeal(X)});break;}}
+   res.push({mode:mk,label,X,ratio:E.ratio,need:E.need,line:tkDeal(X)});break;}}
  if(res.length)return{ok:true,list:res};
  /* 配不出來：說出卡在哪裡 */
  const T=SZ.TM(ab).zh,mainB=th.slice().sort((x,y)=>tkVal(y,ab)-tkVal(x,ab))[0],kind=mainB?tkKind(mainB):'';
@@ -11456,7 +11462,7 @@ window.trLk=(ev,id)=>{ev.stopPropagation();const S=SZ.S;if(SZ.isIcon&&SZ.isIcon(
 const tmLkBtn=id=>{const on=tmIsLk(id);return `<button class="tmlk ${on?'on':''}" onclick="trLk(event,'${id}')" title="鎖住：一鍵配對不會拿他去換">${on?'🔒':'🔓'}</button>`;};
 function tmCtl(){const S=SZ.S,P=id=>SZ.PL[id],nm=id=>P(id).zh.split('・').pop(),kn=id=>{const k=(S.picks||[]).find(q=>q.id===id);return k?pkName(k):'';};
  let strip;
- if(TRM&&TRM.r.ok)strip=[0,1,2].map(i=>{const o=TRM.r.list[i];if(!o)return `<div class="tmp none">沒有其他方案</div>`;const md=trMood(o.ratio);
+ if(TRM&&TRM.r.ok)strip=[0,1,2].map(i=>{const o=TRM.r.list[i];if(!o)return `<div class="tmp none">沒有其他方案</div>`;const md=trMood(o.ratio,o);
    const give=o.X.me.map(nm).concat(o.X.mk.map(kn)),get=o.X.th.map(nm).concat(o.X.tk.map(kn));
    return `<button class="tmp ${TRM.ps===i?'on':''}" onclick="trPlan(${i})"><b>方案${'一二三'[i]}・${o.label}</b><span>送 ${give.join('、')}</span>${get.length>1?`<span class="tmg">換回 ${get.join('、')}</span>`:''}<i class="${md[2]==='g'?'up':md[2]==='r'?'dn':''}">${md[1]}</i></button>`;}).join('');
  else strip=[0,1,2].map(i=>`<div class="tmp none">方案${'一二三'[i]}</div>`).join('');
@@ -11636,7 +11642,7 @@ function sfPicks(X,cost,used){const S=SZ.S,me=S.me,my=pkOf(me).filter(k=>!X.mk.i
  const r2=my.filter(k=>k.rd===2).slice(0,cost.n2),r1=[];if(cost.n1){for(const k of my.filter(k=>k.rd===1)){if(SZ.stepOk&&!SZ.stepOk(me,X.mk.concat(used,[k.id]),X.tk))continue;r1.push(k);break;}}
  if(r2.length<cost.n2||r1.length<cost.n1)return null;return r2.concat(r1).map(k=>k.id);}
 /* 對方的態度（用原本的估價） */
-const sfMood=X=>{try{const E=trEval(X);return trMood(E.ratio);}catch(e){return ['','',''];}};
+const sfMood=X=>{try{const E=trEval(X);return trMood(E.ratio,E);}catch(e){return ['','',''];}};
 /* 算出所有可行的解法 */
 function sfPlans(X0){const S=SZ.S,me=S.me,P=id=>SZ.PL[id],out=[],c0=trCheck(X0),cp=o=>JSON.parse(JSON.stringify(o));
  const base=cp(X0);delete base.help;delete base.tpe;
@@ -11679,7 +11685,7 @@ function sfPlans(X0){const S=SZ.S,me=S.me,P=id=>SZ.PL[id],out=[],c0=trCheck(X0),
    if(!found&&ids.length===2){for(const a of cand)for(const b2 of cand){if(a===b2||found)continue;const p1=P(ids[0]),p2=P(ids[1]);if(room(a)+1e-6<p1.sal||room(b2)+1e-6<p2.sal||SZ.roster(a).length>=CAPR.roster+2||SZ.roster(b2).length>=CAPR.roster+2)continue;
      const c1=sfCost(p1.sal),k1=sfPicks(base,c1,[]);if(!k1)continue;const c2=sfCost(p2.sal),k2=sfPicks(base,c2,k1);if(!k2)continue;
      const Y0=cp(base);Y0.help=[{t:a,ids:[ids[0]],pk:k1},{t:b2,ids:[ids[1]],pk:k2}];const Y=rfix(Y0);if(Y){out.push({k:'third',X:Y,amt,cost:[c1,c2],back:Y._back||null,hb:Y._hb||null,mood:sfMood(Y)});found++;}}}}}}
- {const E0=trEval(base);out.forEach(o=>{const E=trEval(o.X);o.r=E.ratio;o.need=E.need;o.r0=E0.ratio;o.vok=E.ratio>=E.need;});}
+ {const E0=trEval(base);out.forEach(o=>{const E=trEval(o.X);o.r=E.ratio;o.need=E.need;o.r0=E0.ratio;o.n0=E0.need;o.vok=E.ratio>=E.need;o.vmid=E.ratio>=E.need*.95;});}
  return out;}
 /* 解法找不到時：說清楚卡在哪 */
 function sfWhy(X){const S=SZ.S,me=S.me,c=trCheck(X),P=id=>SZ.PL[id],r=[],t=SZ.TM(X.t).zh;
@@ -11701,8 +11707,8 @@ function sfWhy(X){const S=SZ.S,me=S.me,c=trCheck(X),P=id=>SZ.PL[id],r=[],t=SZ.TM
  if(!r.length)c.E.forEach(e=>r.push({w:e,h:''}));
  return r;}
 /* 對方對價值的看法：解法前→後 */
-function sfVal(o,full){const t=SZ.TM(o.X.t).zh,a=trMood(o.r0),b=trMood(o.r);const ch=o.r>o.r0+.01?'變好':o.r<o.r0-.01?'變差':'不變';
- const head=o.vok?`✅ 薪水和價值都過了：${t} ${b[0]} ${b[1]}`:`⚠️ 薪水過了，但價值還不夠：${t} ${b[0]} ${b[1]}，打過去多半要再加碼`;
+function sfVal(o,full){const t=SZ.TM(o.X.t).zh,a=trMood(o.r0,{need:o.n0}),b=trMood(o.r,{need:o.need});const ch=o.r>o.r0+.01?'變好':o.r<o.r0-.01?'變差':'不變';
+ const head=o.vok?`✅ 薪水和價值都過了：${t} ${b[0]} ${b[1]}`:o.vmid?`🙂 薪水過了，價值接近：${t} ${b[0]} ${b[1]}，要看你怎麼談`:`⚠️ 薪水過了，但價值還不夠：${t} ${b[0]} ${b[1]}，打過去多半要再加碼`;
  return full?`${head}（套用前 ${a[0]} ${a[1]} → 套用後 ${b[0]} ${b[1]}，${ch}）`:head;}
 /* 每個解法的說明（誰去哪、付出什麼、態度變化） */
 function sfTx(o){const P=id=>SZ.PL[id],t=SZ.TM(o.X.t).zh,m=o.mood||['','',''];
@@ -11713,16 +11719,16 @@ function sfTx(o){const P=id=>SZ.PL[id],t=SZ.TM(o.X.t).zh,m=o.mood||['','',''];
   return{ic:'🔺',h:o.X.help.length>1?'找兩隊幫忙吸收（四方交易）':'找第三隊吸收（三方交易）',b:`你用來湊薪水的人不送給${t}，改送到第三隊：${L}。${t}只收到他們想要的人。${o.hb?`你的名單會不夠 12 人，所以${SZ.TM(o.X.help[0].t).zh}同時送回 ${o.hb.map(id=>`<b>${P(id).zh}</b>（${m1(P(id).sal)}）`).join('、')}。`:''}${o.back?`你的名單會不夠 12 人，所以同時請${t}多給 ${o.back.map(id=>`<b>${P(id).zh}</b>（${m1(P(id).sal)}）`).join('、')}。`:''}`,c:`代價：${o.cost.map(x=>x.t).join('＋')}，加上送走湊薪水的人`};}
  return{ic:'',h:'',b:'',c:''};}
 let SFL=null;
-window.sfOpen=()=>{if(!TRX)return;const L=sfPlans(TRX);SFL=L;L.sort((a,b)=>(b.vok-a.vok)||(b.r-a.r));
+window.sfOpen=()=>{if(!TRX)return;const L=sfPlans(TRX);SFL=L;L.sort((a,b)=>(b.r/b.need)-(a.r/a.need));
  if(!L.length){const W=sfWhy(TRX);nxOpen(`<div class="pob0"><div class="grh"><div class="gra">🧑‍💼</div><div><small>助理教練・交易中心</small><h3>這筆要先自己調整一下</h3><div class="sub">直接套用的解法找不到，照下面調整就能過：</div></div></div>
   <div class="pobl" style="max-height:52vh;overflow:auto">${W.map((w,i)=>`<div style="margin:6px 0"><b>${i+1}. ${w.w}</b>${w.h?`<div style="color:#ffd75a;margin-top:2px">👉 ${w.h}</div>`:''}</div>`).join('')}</div><div class="opts" style="justify-content:flex-end;margin-top:8px"><button class="opt pri" onclick="closeOv()">知道了，我去調整</button></div></div>`,'wide');return;}
- nxOpen(`<div class="pob0"><div class="grh"><div class="gra">🧑‍💼</div><div><small>助理教練・交易中心</small><h3>這筆交易有這些解法</h3><div class="sub">點一個看詳細說明，確認後才會放進這筆交易（還沒成交，之後照樣要打給總管談）。</div></div></div>${L.some(o=>o.vok)?'':`<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(255,150,60,.12);border:1px solid rgba(255,170,90,.45);color:#ffd2a8;font-size:13px;line-height:1.6">⚠️ 這些解法只解決<b>薪水規則</b>。${SZ.TM(TRX.t).zh}覺得這筆的價值還不夠，直接打過去多半談不成，你還要另外加碼。</div>`}
-  <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;max-height:52vh;overflow:auto">${L.map((o,i)=>{const t=sfTx(o);return `<button class="opt" style="text-align:left;display:block;padding:10px 12px;line-height:1.6" onclick="sfPick(${i})"><b>${t.ic} ${t.h}</b><br><span style="font-size:12.5px;color:#cfd5e2">${t.b}</span><br><span style="font-size:12.5px;color:${o.vok?'#7be0a0':'#ffb36b'}">${sfVal(o)}</span></button>`;}).join('')}</div>
+ nxOpen(`<div class="pob0"><div class="grh"><div class="gra">🧑‍💼</div><div><small>助理教練・交易中心</small><h3>這筆交易有這些解法</h3><div class="sub">點一個看詳細說明，確認後才會放進這筆交易（還沒成交，之後照樣要打給總管談）。</div></div></div>${L.some(o=>o.vok||o.vmid)?'':`<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(255,150,60,.12);border:1px solid rgba(255,170,90,.45);color:#ffd2a8;font-size:13px;line-height:1.6">⚠️ 這些解法只解決<b>薪水規則</b>。${SZ.TM(TRX.t).zh}覺得這筆的價值還不夠，直接打過去多半談不成，你還要另外加碼。</div>`}
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;max-height:52vh;overflow:auto">${L.map((o,i)=>{const t=sfTx(o);return `<button class="opt" style="text-align:left;display:block;padding:10px 12px;line-height:1.6" onclick="sfPick(${i})"><b>${t.ic} ${t.h}</b><br><span style="font-size:12.5px;color:#cfd5e2">${t.b}</span><br><span style="font-size:12.5px;color:${o.vok?'#7be0a0':o.vmid?'#ffe08a':'#ffb36b'}">${sfVal(o)}</span></button>`;}).join('')}</div>
   <div class="opts" style="justify-content:flex-end;margin-top:8px"><button class="opt" onclick="closeOv()">先不用</button></div></div>`,'wide');};
 /* 選了之後：再跳一次完整說明，確認才套用 */
 window.sfPick=i=>{const o=SFL&&SFL[i];if(!o)return;const t=sfTx(o);
  nxOpen(`<div class="pob0"><div class="grh"><div class="gra">${t.ic}</div><div><small>確認解法</small><h3>${t.h}</h3></div></div>
-  <div class="pobl"><div>${t.b}</div><div style="margin-top:6px;color:#ffd75a">${t.c}</div><div style="margin-top:6px;color:${o.vok?'#7be0a0':'#ffb36b'}">${sfVal(o,1)}</div><div style="margin-top:6px;font-size:12px;color:#9fb0cc">套用後還沒成交：一樣要打給總管談，對方同意、聯盟批准才生效。中途改動交易內容，這個解法會自動取消。</div></div>
+  <div class="pobl"><div>${t.b}</div><div style="margin-top:6px;color:#ffd75a">${t.c}</div><div style="margin-top:6px;color:${o.vok?'#7be0a0':o.vmid?'#ffe08a':'#ffb36b'}">${sfVal(o,1)}</div><div style="margin-top:6px;font-size:12px;color:#9fb0cc">套用後還沒成交：一樣要打給總管談，對方同意、聯盟批准才生效。中途改動交易內容，這個解法會自動取消。</div></div>
   <div class="opts" style="justify-content:flex-end;gap:8px;margin-top:8px"><button class="opt" onclick="sfOpen()">‹ 回解法列表</button><button class="opt pri" onclick="sfApply(${i})">✔ 套用這個解法</button></div></div>`,'wide');};
 window.sfApply=i=>{const o=SFL&&SFL[i];if(!o)return;const Y=JSON.parse(JSON.stringify(o.X));Object.assign(TRX,Y);if(!Y.help)delete TRX.help;if(!Y.tpe)delete TRX.tpe;closeOv();pc('trade');toast('🧩 已套用解法，記得打給總管談');};
 window.sfDrop=()=>{if(TRX){delete TRX.help;delete TRX.tpe;}pc('trade');};
