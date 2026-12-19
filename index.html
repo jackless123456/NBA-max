@@ -11584,6 +11584,153 @@ busToArena=async function(after){const S=SZ.S,g=SZ.myGame();if(!g||TRVL.busy)ret
  if(tok!==TRVL.tok)return;TRVL.busy=false;if(cur!=='vHub')show('vHub');if(after)setTimeout(after,300);};
 window.busToArena=busToArena;
 
+/* ================= 交易：薪水對不上的解法（12-19） =================
+   照真實 NBA 的工具，薪水對不上時助教依序找解法，每一種都先說明清楚、你確認後才套用：
+   1. 交易特例（TPE）：送出的薪水比換回多，差額變成一年內有效的額度，之後可以直接吸收一名球員、不用配薪水。
+   2. 底薪特例：底薪球員（$1.2M）換進來不用配薪水（自動適用，畫面上會標示）。
+   3. 加人補薪水：你多送一個對方願意收的人，或請對方多送一個他不在意的人。
+   4. 第三隊吸收：把你用來湊薪水的人送到有薪資空間的球隊，附選秀權當代價（≤$10M 次輪一支、$10～25M 次輪兩支、>$25M 首輪一支），最多兩隊。
+   5. 都不行：說清楚卡在哪（老闆加稅線、名單人數、截止日這些照規則不能繞過）。
+   只改「薪水能不能配對」，交易估價、難度、比賽計算都不動。 */
+const SFX={min:1.2};
+const sfZ=id=>{const p=SZ.PL[id];return p?p.zh.split('・').pop():id;};
+const sfK=()=>{const S=SZ.S;return S.yr*1000+S.day;};
+/* 你目前有效的交易特例 */
+function sfTpe(){const S=SZ.S,k=sfK();return (S.tpe||[]).map((e,i)=>Object.assign({i},e)).filter(e=>e.amt>=.5&&e.k>k);}
+/* 底薪：不用配薪水 */
+const sfMin=id=>{const p=SZ.PL[id];return !!p&&p.sal<=SFX.min+1e-6;};
+/* 新的交易規則檢查：把第三隊、交易特例、底薪特例算進去（其他規則跟原本一模一樣） */
+{const _ck54=trCheck;trCheck=function(X){const S=SZ.S,me=S.me,P=id=>SZ.PL[id],H=X.help||[];
+ if(!H.length&&!X.tpe&&!X.me.concat(X.th).some(sfMin))return _ck54(X);
+ const hIds=[].concat(...H.map(h=>h.ids||[])),hPk=[].concat(...H.map(h=>h.pk||[]));
+ const sal=L=>L.reduce((s,id)=>s+(P(id)?P(id).sal:0),0);
+ const outAll=sal(X.me)+sal(hIds),inAll=sal(X.th);
+ const tp=X.tpe?sfTpe().find(e=>e.i===X.tpe.i):null,tpOk=!!(tp&&X.tpe&&X.th.includes(X.tpe.pid)&&P(X.tpe.pid)&&P(X.tpe.pid).sal<=tp.amt+.1+1e-6);
+ const inM=sal(X.th.filter(id=>!sfMin(id)&&!(tpOk&&id===X.tpe.pid))),outM=outAll,toT=sal(X.me.filter(id=>!sfMin(id))),outT=sal(X.th);
+ const nM=SZ.roster(me).length-X.me.length-hIds.length+X.th.length;const E=[];
+ if(!X.me.length&&!X.mk.length&&!X.th.length&&!X.tk.length)E.push('還沒選任何東西');
+ if(!X.me.length&&!X.mk.length)E.push('你這邊至少要送出一樣東西');
+ if(X.me.concat(hIds).some(id=>!P(id)||P(id).tm!==me)||X.th.some(id=>!P(id)||P(id).tm!==X.t))E.push('名單已經變動，有球員不在原本的球隊');
+ if(X.me.some(id=>hIds.includes(id)))E.push('同一個球員不能同時送給兩隊');
+ if((X.mk||[]).concat(hPk).some(id=>{const k=(S.picks||[]).find(q=>q.id===id);return !k||k.own!==me;})||(X.tk||[]).some(id=>{const k=(S.picks||[]).find(q=>q.id===id);return !k||k.own!==X.t;}))E.push('選秀權歸屬已經變動');
+ if(X.mk.some(id=>hPk.includes(id)))E.push('同一支選秀權不能同時送給兩隊');
+ if(!X.th.length&&!X.tk.length)E.push('至少要從對方換回一樣東西');
+ if(X.tpe&&!tpOk)E.push('交易特例已經失效或額度不夠，請重新找解法');
+ /* 你：換完的總薪水看全部；配對時底薪球員、用交易特例吸收的那一位不算 */
+ {const pay=CAPR.pay(me),after=pay-outAll+inAll,lim=CAPR.limit(me);
+  if(lim&&after>lim+1e-6)E.push(`你這邊：換完薪水 $${after.toFixed(1)}M，超過老闆的加稅線 $${lim}M（少換回 $${(after-lim).toFixed(1)}M，或多送出等額薪水）`);
+  else if(after>CAPR.cap+1e-6){const mx=outM*1.25+.1;if(inM>mx+1e-6)E.push(`你這邊：超過薪水上限時，換回的薪水最多只能是送出的 125%（$${mx.toFixed(1)}M）（再多送出 $${((inM-.1)/1.25-outM).toFixed(1)}M 的薪水）`);}}
+ const b=CAPR.tradeOk(X.t,outT,toT);if(!b.ok)E.push(`${SZ.TM(X.t).zh}那邊：`+b.why);
+ H.forEach(h=>{const inc=sal(h.ids||[]),a=CAPR.tradeOk(h.t,0,inc);if(!a.ok)E.push(`${SZ.TM(h.t).zh}（第三隊）那邊：薪資空間不夠吸收 $${inc.toFixed(1)}M`);if(SZ.roster(h.t).length+(h.ids||[]).length>CAPR.roster+2)E.push(`${SZ.TM(h.t).zh}（第三隊）名單塞不下`);
+  if(SZ.stepOk&&!SZ.stepOk(h.t,[],h.pk||[]))E.push(`選秀權規則：${SZ.TM(h.t).zh}的選秀權有問題`);});
+ if(nM>CAPR.roster)E.push(`換完你的名單會有 ${nM} 人（上限 ${CAPR.roster}），要多送出一人或先裁人`);if(nM<12)E.push(`換完你的名單只剩 ${nM} 人（至少 12 人），要多換回一人`);
+ if(S.day>TDL)E.push('已經過了交易截止日（2/6），要等到休賽季');
+ if(SZ.stepOk){if(!SZ.stepOk(me,X.mk.concat(hPk),X.tk))E.push('選秀權規則：交易後你的球隊會連續兩年沒有首輪籤');if(!SZ.stepOk(X.t,X.tk,X.mk))E.push(`選秀權規則：交易後${SZ.TM(X.t).zh}會連續兩年沒有首輪籤`);}
+ return {ok:!E.length,E,outM:outAll,inM:inAll,nM,outAll,inAll,tpOk};};}
+/* 哪些錯誤是「薪水對不上」（可以找解法）；加稅線、名單、截止日不是 */
+const sfSalErr=c=>!c.ok&&c.E.some(e=>/125%|薪資空間不夠|那邊：/.test(e)&&!/加稅線/.test(e));
+const sfCut=h=>Math.max(0,SZ.roster(h.t).length+h.ids.length-CAPR.roster);
+/* 第三隊代價：照吸收的薪水 */
+function sfCost(amt){return amt<=10+1e-6?{n2:1,n1:0,t:'一支次輪籤'}:amt<=25+1e-6?{n2:2,n1:0,t:'兩支次輪籤'}:{n2:0,n1:1,t:'一支首輪籤'};}
+function sfPicks(X,cost,used){const S=SZ.S,me=S.me,my=pkOf(me).filter(k=>!X.mk.includes(k.id)&&!used.includes(k.id)).sort((a,b)=>b.yr-a.yr);
+ const r2=my.filter(k=>k.rd===2).slice(0,cost.n2),r1=[];if(cost.n1){for(const k of my.filter(k=>k.rd===1)){if(SZ.stepOk&&!SZ.stepOk(me,X.mk.concat(used,[k.id]),X.tk))continue;r1.push(k);break;}}
+ if(r2.length<cost.n2||r1.length<cost.n1)return null;return r2.concat(r1).map(k=>k.id);}
+/* 對方的態度（用原本的估價） */
+const sfMood=X=>{try{const E=trEval(X);return trMood(E.ratio);}catch(e){return ['','',''];}};
+/* 算出所有可行的解法 */
+function sfPlans(X0){const S=SZ.S,me=S.me,P=id=>SZ.PL[id],out=[],c0=trCheck(X0),cp=o=>JSON.parse(JSON.stringify(o));
+ const base=cp(X0);delete base.help;delete base.tpe;
+ const sal=L=>L.reduce((s,id)=>s+P(id).sal,0),inM=sal(base.th.filter(id=>!sfMin(id))),outM=sal(base.me);
+ /* 1 交易特例：吸收對方一名球員 */
+ const low0=SZ.roster(me).filter(q=>!base.me.includes(q.id)).sort((a,b)=>pVal(a,'mid')-pVal(b,'mid'));
+ sfTpe().forEach(e=>{base.th.forEach(pid=>{if(sfMin(pid)||P(pid).sal>e.amt+.1)return;let Y=cp(base),ex=null;Y.tpe={i:e.i,pid};
+  if(!trCheck(Y).ok&&trCheck(Y).E.some(x=>/名單會有/.test(x))){for(const q of low0.slice(0,4)){const Z=cp(Y);Z.me.push(q.id);if(trCheck(Z).ok){Y=Z;ex=q.id;break;}}}
+  if(trCheck(Y).ok)out.push({k:'tpe',X:Y,e,pid,ex,mood:sfMood(Y)});});});
+ /* 3a 你多送一人（價值最低的優先；對方態度照實顯示） */
+ {const keep=new Set(base.me),R=SZ.roster(me).filter(p=>!keep.has(p.id)).sort((a,b)=>pVal(a,'mid')-pVal(b,'mid'));
+  for(const p of R){const Y=cp(base);Y.me.push(p.id);if(!trCheck(Y).ok)continue;const m=sfMood(Y);out.push({k:'add',X:Y,pid:p.id,mood:m});if(out.filter(o=>o.k==='add').length>=2)break;}}
+ /* 3b 對方多送一人（他不在意的人，對方態度要維持「可以談」以上） */
+ {const keep=new Set(base.th),R=SZ.roster(base.t).filter(p=>!keep.has(p.id)&&p.sal>SFX.min).sort((a,b)=>pVal(a,'mid')/a.sal-pVal(b,'mid')/b.sal);let n=0;
+  const low=SZ.roster(me).filter(q=>!base.me.includes(q.id)).sort((a,b)=>pVal(a,'mid')-pVal(b,'mid'));
+  for(const p of R){if(n>=2)break;let Y=cp(base),ex=null;Y.th.push(p.id);
+   if(!trCheck(Y).ok&&trCheck(Y).E.some(e=>/名單會有/.test(e))){for(const q of low.slice(0,4)){const Z=cp(Y);Z.me.push(q.id);if(trCheck(Z).ok){Y=Z;ex=q.id;break;}}}
+   if(!trCheck(Y).ok)continue;const m=sfMood(Y);if(m[2]==='r')continue;out.push({k:'ask',X:Y,pid:p.id,ex,mood:m});n++;}}
+ /* 4 第三隊吸收：從你隊上（不含這筆要送的人）挑湊薪水的人，價值最低的優先，最多兩人、兩隊 */
+ {const need=(inM-.1)/1.25-outM;if(need>0){const keep=new Set(base.me),R=SZ.roster(me).filter(p=>!keep.has(p.id)&&p.sal>SFX.min).sort((a,b)=>pVal(a,'mid')/a.sal-pVal(b,'mid')/b.sal);
+  const room=ab=>CAPR.cap-CAPR.pay(ab),cand=SZ.AB.filter(ab=>ab!==me&&ab!==base.t&&room(ab)>0).sort((a,b)=>room(b)-room(a));
+  const combos=[];R.slice(0,8).forEach((p,i)=>{if(p.sal>=need-1e-6)combos.push([p]);R.slice(i+1,8).forEach(q=>{if(p.sal+q.sal>=need-1e-6)combos.push([p,q]);});});
+  combos.sort((a,b)=>sal(a.map(x=>x.id))-sal(b.map(x=>x.id)));let found=0;
+  for(const cb of combos){if(found>=2)break;const ids=cb.map(x=>x.id),amt=sal(ids);
+   /* 一隊吃得下 */
+   for(const ab of cand){if(room(ab)+1e-6<amt||SZ.roster(ab).length+ids.length>CAPR.roster+2)continue;const cost=sfCost(amt),pk=sfPicks(base,cost,[]);if(!pk)continue;
+    const Y=cp(base);Y.help=[{t:ab,ids,pk}];if(trCheck(Y).ok){out.push({k:'third',X:Y,amt,cost:[cost],mood:sfMood(Y)});found++;break;}}
+   /* 拆給兩隊 */
+   if(!found&&ids.length===2){for(const a of cand)for(const b2 of cand){if(a===b2||found)continue;const p1=P(ids[0]),p2=P(ids[1]);if(room(a)+1e-6<p1.sal||room(b2)+1e-6<p2.sal||SZ.roster(a).length>=CAPR.roster+2||SZ.roster(b2).length>=CAPR.roster+2)continue;
+     const c1=sfCost(p1.sal),k1=sfPicks(base,c1,[]);if(!k1)continue;const c2=sfCost(p2.sal),k2=sfPicks(base,c2,k1);if(!k2)continue;
+     const Y=cp(base);Y.help=[{t:a,ids:[ids[0]],pk:k1},{t:b2,ids:[ids[1]],pk:k2}];if(trCheck(Y).ok){out.push({k:'third',X:Y,amt,cost:[c1,c2],mood:sfMood(Y)});found++;}}}}}}
+ return out;}
+/* 解法找不到時：說清楚卡在哪 */
+function sfWhy(X){const S=SZ.S,me=S.me,c=trCheck(X),r=[];c.E.forEach(e=>{if(/加稅線/.test(e))r.push('老闆的加稅線是你上任時簽的條件，照規則不能繞過：只能少換回薪水，或多送出薪水。');
+ else if(/名單/.test(e))r.push('名單人數照規則不能超過，要先裁人或調整人數。');else if(/截止日/.test(e))r.push('交易截止日已過，要等休賽季。');});
+ const P=id=>SZ.PL[id],inM=X.th.reduce((s,id)=>s+P(id).sal,0),outM=X.me.reduce((s,id)=>s+P(id).sal,0),need=(inM-.1)/1.25-outM;
+ if(need>0){const big=SZ.AB.filter(ab=>ab!==me&&ab!==X.t).map(ab=>CAPR.cap-CAPR.pay(ab)).sort((a,b)=>b-a);r.push(`你還差 $${need.toFixed(1)}M 的送出薪水。聯盟裡空間最大的球隊只剩 $${Math.max(0,big[0]||0).toFixed(1)}M${big[1]>0?`、第二大 $${big[1].toFixed(1)}M`:''}。`);
+  if(!pkOf(me).length)r.push('你手上沒有選秀權可以付給第三隊。');}
+ if(c.E.some(e=>e.startsWith(SZ.TM(X.t).zh+'那邊')))r.push(`${SZ.TM(X.t).zh}換回的薪水超過規定，而且他們隊上沒有願意多送的人。`);
+ if(!sfTpe().length)r.push('你目前沒有交易特例可以用（要先做一筆「送出薪水比換回多」的交易才會有）。');
+ return [...new Set(r)];}
+/* 每個解法的說明（誰去哪、付出什麼、態度變化） */
+function sfTx(o){const P=id=>SZ.PL[id],t=SZ.TM(o.X.t).zh,m=o.mood||['','',''];
+ if(o.k==='tpe')return{ic:'🎫',h:'用交易特例吸收',b:`用你的交易特例（額度 <b>${m1(o.e.amt)}</b>）直接吸收 <b>${P(o.pid).zh}</b>（${m1(P(o.pid).sal)}），他不用算進薪水配對。${o.ex?`你的名單已滿，所以要同時送出 <b>${P(o.ex).zh}</b>（${m1(P(o.ex).sal)}）。`:''}`,c:`${o.ex?`代價：失去 ${P(o.ex).zh}；`:''}交易特例剩下 <b>${m1(+(o.e.amt-P(o.pid).sal).toFixed(1))}</b>；${t}的態度：${m[0]} ${m[1]}`};
+ if(o.k==='add')return{ic:'➕',h:'你多送一人',b:`多送 <b>${P(o.pid).zh}</b>（${m1(P(o.pid).sal)}）給${t}，送出的薪水就夠了。`,c:`代價：失去 ${P(o.pid).zh}；${t}的態度：${m[0]} ${m[1]}`};
+ if(o.k==='ask')return{ic:'🤝',h:`請${t}多送一人`,b:`請${t}多送 <b>${P(o.pid).zh}</b>（${m1(P(o.pid).sal)}），他們隊上不太需要他，薪水就對得上。${o.ex?`你的名單已滿，所以要同時多送 <b>${P(o.ex).zh}</b>（${m1(P(o.ex).sal)}）過去。`:''}`,c:`${o.ex?`代價：失去 ${P(o.ex).zh}`:'你的名單多一人'}；${t}的態度：${m[0]} ${m[1]}`};
+ if(o.k==='third'){const L=o.X.help.map((h,i)=>`<b>${SZ.TM(h.t).zh}</b>（有薪資空間）收下 <b>${h.ids.map(id=>P(id).zh).join('、')}</b>（${m1(h.ids.reduce((s,id)=>s+P(id).sal,0))}）${sfCut(h)?`，他們會裁掉 ${sfCut(h)} 名板凳末段球員騰出名額`:''}，你付 <b>${h.pk.map(id=>pkName(SZ.S.picks.find(k=>k.id===id))).join('、')}</b>`).join('；');
+  return{ic:'🔺',h:o.X.help.length>1?'找兩隊幫忙吸收（四方交易）':'找第三隊吸收（三方交易）',b:`你用來湊薪水的人不送給${t}，改送到第三隊：${L}。${t}只收到他們想要的人。`,c:`代價：${o.cost.map(x=>x.t).join('＋')}，加上送走湊薪水的人；${t}的態度：${m[0]} ${m[1]}`};}
+ return{ic:'',h:'',b:'',c:''};}
+let SFL=null;
+window.sfOpen=()=>{if(!TRX)return;const L=sfPlans(TRX);SFL=L;const order={tpe:0,add:1,ask:2,third:3};L.sort((a,b)=>order[a.k]-order[b.k]);
+ if(!L.length){const W=sfWhy(TRX);nxOpen(`<div class="pob0"><div class="grh"><div class="gra">🧑‍💼</div><div><small>助理教練・交易中心</small><h3>這筆找不到解法</h3><div class="sub">交易特例、加人補薪水、找第三隊吸收都試過了，原因：</div></div></div>
+  <div class="pobl">${W.map(w=>`<div>・${w}</div>`).join('')||'<div>・這筆交易的問題不在薪水。</div>'}</div><div class="opts" style="justify-content:flex-end;margin-top:8px"><button class="opt pri" onclick="closeOv()">知道了</button></div></div>`,'wide');return;}
+ nxOpen(`<div class="pob0"><div class="grh"><div class="gra">🧑‍💼</div><div><small>助理教練・交易中心</small><h3>薪水對不上，有這些解法</h3><div class="sub">點一個看詳細說明，確認後才會放進這筆交易（還沒成交，之後照樣要打給總管談）。</div></div></div>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;max-height:52vh;overflow:auto">${L.map((o,i)=>{const t=sfTx(o);return `<button class="opt" style="text-align:left;display:block;padding:10px 12px;line-height:1.6" onclick="sfPick(${i})"><b>${t.ic} ${t.h}</b><br><span style="font-size:12.5px;color:#cfd5e2">${t.b}</span></button>`;}).join('')}</div>
+  <div class="opts" style="justify-content:flex-end;margin-top:8px"><button class="opt" onclick="closeOv()">先不用</button></div></div>`,'wide');};
+/* 選了之後：再跳一次完整說明，確認才套用 */
+window.sfPick=i=>{const o=SFL&&SFL[i];if(!o)return;const t=sfTx(o);
+ nxOpen(`<div class="pob0"><div class="grh"><div class="gra">${t.ic}</div><div><small>確認解法</small><h3>${t.h}</h3></div></div>
+  <div class="pobl"><div>${t.b}</div><div style="margin-top:6px;color:#ffd75a">${t.c}</div><div style="margin-top:6px;font-size:12px;color:#9fb0cc">套用後還沒成交：一樣要打給總管談，對方同意、聯盟批准才生效。中途改動交易內容，這個解法會自動取消。</div></div>
+  <div class="opts" style="justify-content:flex-end;gap:8px;margin-top:8px"><button class="opt" onclick="sfOpen()">‹ 回解法列表</button><button class="opt pri" onclick="sfApply(${i})">✔ 套用這個解法</button></div></div>`,'wide');};
+window.sfApply=i=>{const o=SFL&&SFL[i];if(!o)return;const Y=JSON.parse(JSON.stringify(o.X));Object.assign(TRX,Y);if(!Y.help)delete TRX.help;if(!Y.tpe)delete TRX.tpe;closeOv();pc('trade');toast('🧩 已套用解法，記得打給總管談');};
+window.sfDrop=()=>{if(TRX){delete TRX.help;delete TRX.tpe;}pc('trade');};
+/* 交易中心畫面：顯示用了哪些特例／第三隊；薪水對不上時多一顆「找解法」 */
+function sfNote(X){const P=id=>SZ.PL[id],L=[];
+ X.th.concat(X.me).filter(sfMin).forEach(id=>L.push(`💵 ${P(id).zh} 是底薪合約（${m1(P(id).sal)}），用底薪特例，不用配薪水`));
+ if(X.tpe&&P(X.tpe.pid)){const e=sfTpe().find(x=>x.i===X.tpe.i);L.push(`🎫 用交易特例吸收 ${P(X.tpe.pid).zh}（${m1(P(X.tpe.pid).sal)}）${e?`，額度 ${m1(e.amt)} → 剩 ${m1(+(e.amt-P(X.tpe.pid).sal).toFixed(1))}`:''}`);}
+ (X.help||[]).forEach(h=>L.push(`🔺 第三隊 ${SZ.TM(h.t).zh} 收下 ${h.ids.map(id=>P(id).zh).join('、')}（${m1(h.ids.reduce((s,id)=>s+P(id).sal,0))}），你付 ${h.pk.map(id=>pkName(SZ.S.picks.find(k=>k.id===id))).join('、')}`));
+ return L;}
+{const _tb54=trBuild;trBuild=function(){let h=_tb54.apply(this,arguments);try{const X=TRX,c=trCheck(X),L=sfNote(X),tp=sfTpe();
+  const box=(L.length?`<div class="trno" style="background:rgba(80,140,255,.12);border-color:rgba(120,170,255,.45);color:#dfe8ff">${L.join('<br>')}${X.help||X.tpe?`<br><button class="opt" style="margin-top:6px" onclick="sfDrop()">取消這個解法</button>`:''}</div>`:'')
+   +(sfSalErr(c)?`<div style="margin-top:6px"><button class="opt pri" onclick="sfOpen()">🧩 薪水對不上？請助教找解法</button></div>`:'')
+   +(tp.length?`<div style="margin-top:4px;font-size:12px;color:#9fb0cc">🎫 你的交易特例：${tp.map(e=>`${m1(e.amt)}（${Math.floor(e.k/1000)-SZ.S.yr>=1?'下一季':'本季'}第 ${e.k%1000} 天前有效）`).join('、')}</div>`:'');
+  const k=h.indexOf('<div class="opts" style="justify-content:flex-end;gap:8px;margin-top:6px"><button class="opt" onclick="trClear()">');if(k>0&&box)h=h.slice(0,k)+box+h.slice(k);}catch(e){console.warn('sf build',e);}return h;};}
+/* 改動交易內容 → 解法自動取消（解法是針對原本那筆算的） */
+{const _tg=window.trTog,_cl=window.trClear,_op=window.trOpen;
+ window.trTog=(k,id)=>{if(TRX&&(TRX.help||TRX.tpe)){delete TRX.help;delete TRX.tpe;toast('交易內容改了，解法已取消');}return _tg(k,id);};
+ window.trClear=()=>{if(TRX){delete TRX.help;delete TRX.tpe;}return _cl();};window.trOpen=ab=>_op(ab);}
+/* 交易確認書：寫出第三隊、特例 */
+{const _sd54=trSignDoc;trSignDoc=async function(d,tok){const r=await _sd54.apply(this,arguments);try{const L=sfNote(d.X);const f=$('fxp');if(f&&L.length){const el=document.createElement('div');el.style.cssText='margin:6px 0;padding:6px 8px;border:1px dashed #8a7a55;border-radius:6px;font-size:12px;line-height:1.6';el.innerHTML='<b>附帶條款</b><br>'+L.join('<br>');const sg=f.querySelector('.psg');f.insertBefore(el,sg);}}catch(e){console.warn('sf doc',e);}return r;};}
+/* 成交：第三隊的人與選秀權一起移動；用掉／產生交易特例 */
+{const _tx54=trExec;trExec=function(X){const S=SZ.S,me=S.me,c=trCheck(X),H=c.ok?JSON.parse(JSON.stringify(X.help||[])):[],tp=c.ok&&X.tpe&&c.tpOk?Object.assign({},X.tpe):null,tpSal=tp?SZ.PL[tp.pid].sal:0;
+ const r=_tx54.apply(this,arguments);if(!r)return r;
+ try{H.forEach(h=>{h.ids.forEach(id=>{SZ.move(id,h.t);(S.tradedAway=S.tradedAway||[]).push([id,S.day]);});h.pk.forEach(id=>{const k=S.picks.find(q=>q.id===id);if(k)k.own=h.t;});{let g=0;while(SZ.roster(h.t).length>CAPR.roster&&g++<3){const R=SZ.roster(h.t).filter(p=>!h.ids.includes(p.id)),cheap=R.filter(p=>p.sal<=5);const q=(cheap.length?cheap:R).slice().sort((a,b)=>pVal(a,'mid')-pVal(b,'mid'))[0];SZ.move(q.id,'FA',0,0);(S.faSince=S.faSince||{})[q.id]=S.day;(S.news=S.news||[]).unshift({d:S.day,t:`✂️ ${SZ.TM(h.t).zh}為了名額裁掉 ${q.zh}`});}}
+   (S.news=S.news||[]).unshift({d:S.day,t:`🔺 三方交易：${SZ.TM(h.t).zh}收下 ${h.ids.map(id=>SZ.PL[id].zh).join('、')}，並得到 ${h.pk.map(id=>pkName(S.picks.find(k=>k.id===id))).join('、')}，幫忙吸收薪水`});});
+  if(tp){const e=(S.tpe||[])[tp.i];if(e){e.amt=+(e.amt-tpSal).toFixed(1);(S.news=S.news||[]).unshift({d:S.day,t:`🎫 用交易特例吸收 ${SZ.PL[tp.pid].zh}，特例剩 ${m1(Math.max(0,e.amt))}`});}}
+  /* 產生交易特例：你超過薪水上限、而且送出的薪水比換回多 */
+  const diff=+(c.outAll!=null?c.outAll-c.inAll:c.outM-c.inM).toFixed(1);if(diff>=1&&CAPR.pay(me)>CAPR.cap){(S.tpe=S.tpe||[]).push({amt:diff,k:(S.yr+1)*1000+S.day,from:S.day});(S.news=S.news||[]).unshift({d:S.day,t:`🎫 這筆交易送出的薪水比換回多 ${m1(diff)}，得到一張交易特例（一年內有效）`});toast(`🎫 得到交易特例 ${m1(diff)}（一年內有效）`);}
+  SZ.save();nxLoadTeam(me);}catch(e){console.error('sf exec',e);}return r;};}
+/* 交易特例跟著換季（存檔換新賽季時帶過去） */
+{const _rc54=SZ.rollCommit;SZ.rollCommit=function(){const T=(SZ.S&&SZ.S.tpe)||null;const r=_rc54.apply(this,arguments);try{if(T&&SZ.S){SZ.S.tpe=T.filter(e=>e.amt>=.5);SZ.save();}}catch(e){}return r;};}
+/* 測試用 */
+window.__sf={plans:X=>sfPlans(X),check:X=>trCheck(X),tpe:()=>sfTpe(),why:X=>sfWhy(X),tx:o=>sfTx(o)};
+
 }
 </script><script>
 /* 離線版：第一次開啟後存在手機裡；之後沒網路也能開。新版本在背景下載完整才會換上。 */
