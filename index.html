@@ -12626,32 +12626,53 @@ function impact(pid,g,prog){return new Promise(res=>{const p=SZ.PL[pid],G=GOALS[
    ③年輕球員的培養計畫 ④老將保護強項 ⑤總結。可以「全部照助教建議」一次設定，或一個一個看。
    名字用品階顏色；只呼叫現有的 SZ.culChange 設定方向，不改任何規則 */
 const CPN_=id=>String((SZ.PL[id]||{}).zh||'').split('・').pop(),CPC=id=>{const t=(SZ.PL[id]||{}).tier||'C';return `<em style="color:${(typeof TC!=='undefined'&&TC[t])||'#ddd'}">${CPN_(id)}</em>`;};
-const DIRN={thr:'外線',org:'組織',pd:'外線防守',id:'禁區防守',reb:'籃板',drv:'切入',post:'低位',mid:'中距離'};
+const DIRN={thr:'三分',org:'組織',pd:'外線防守',id:'禁區防守',reb:'籃板',drv:'切入',post:'低位',mid:'中距離'};
 /* 球隊漏洞：照引擎門檻檢查先發（電腦自動排的先發） */
 function needs(){const S=SZ.S,R=SZ.roster(S.me);let st=[];try{st=ENG.autoPlan(R.map(p=>({id:p.id,zh:p.zh,pos:p.pos,tier:p.tier}))).start.map(id=>SZ.PL[id]);}catch(e){st=R.slice().sort((a,b)=>SZ.ovr(b)-SZ.ovr(a)).slice(0,5);}
  const N=[],rimOf=p=>(p.a[8]+p.a[10])/2;
- if(!st.some(p=>rimOf(p)>=82))N.push({g:'rim',t:'禁區沒有真正的守門員',eff:'對手再往禁區衝就會吃虧',pool:R,val:rimOf,need:82,u:'護框'});
+ if(!st.some(p=>rimOf(p)>=82))N.push({g:'rim',t:'禁區沒有真正的守門員',eff:'對手再往禁區衝就會吃虧',pool:R,val:rimOf,need:82,u:'護框（禁區防守和火鍋的平均）'});
  if(!st.some(p=>npos(p)>=3&&p.a[7]>=80))N.push({g:'sw',t:'長人換防跟不上後衛',eff:'對手打擋拆就討不到便宜',pool:R.filter(p=>npos(p)>=3),val:p=>p.a[7],need:80,u:'外線防守'});
  {const t3=st.reduce((x,p)=>x+p.a[2],0)/Math.max(1,st.length);if(t3<74)N.push({g:'shoot',t:`先發外線不夠準（平均三分 ${Math.round(t3)}，要 74 才打得起外線戰術）`,eff:'外線戰術就打得起來',pool:R,val:p=>p.a[2],need:80,u:'三分'});}
  if(!st.some(p=>p.a[5]>=75))N.push({g:'hdl',t:'缺一個運球穩的持球者',eff:'持球的時候失誤會少很多',pool:R,val:p=>p.a[5],need:75,u:'運球'});
  return {N,st};}
 /* 給每位球員的建議方向：年輕而且練得到的目標優先（漏洞相關的排前面），其他照原本的推薦（老將保護） */
+/* 12-21：練不到實質門檻的人，不講稱號，改成「對球隊有什麼用」
+   A 為主：球隊最大的漏洞，他的位置和上場時間適合補，就練這塊；B 為輔：練他在比賽裡最常做的事（出手最多的方式）
+   比賽引擎裡能力是連續算的：出手命中 (進攻−防守)×0.0048、失誤 (75−運球)×0.001，所以沒過門檻的 1 點也有實際作用 */
+const ANM={0:'禁區得分',1:'中距離',2:'三分',5:'運球',6:'低位',7:'外線防守',8:'禁區防守'};
+const AFIT={rim:{k:'id',ix:8,ok:(p,m)=>npos(p)>=3&&m>=15,e:'禁區防守每多 1 點，對手在禁區就比較難得分'},
+ sw:{k:'pd',ix:7,ok:(p,m)=>npos(p)>=3&&m>=15,e:'外線防守每多 1 點，換防守後衛就更穩'},
+ shoot:{k:'thr',ix:2,ok:(p,m)=>npos(p)<=3&&m>=15&&((p.t||[])[0]||0)>=.25,e:'三分每多 1 點，他投三分就準一點'},
+ hdl:{k:'org',ix:5,ok:(p,m)=>npos(p)<=1&&m>=15,e:'運球每多 1 點，他持球時失誤就少一點'}};
+const BT=[{k:'thr',ix:2,w:'投三分',e:'三分每多 1 點，他投三分就準一點'},{k:'mid',ix:1,w:'投中距離',e:'中距離每多 1 點，他投中距離就準一點'},
+ {k:'drv',ix:0,w:'切入禁區',e:'禁區得分每多 1 點，他切入就更容易得分'},{k:'post',ix:6,w:'背框單打',e:'低位每多 1 點，他背框就更容易得分'}];
+const NSH={rim:'護框',sw:'長人換防',shoot:'外線',hdl:'運球穩的持球者'};
+function altPick(p,N){const m=mpgOf(p),old=p.age>=30;let k,ix,why;
+ const top=N&&N[0],A=top&&AFIT[top.g];
+ if(A&&A.ok(p,m)){k=A.k;ix=A.ix;why=`我們最缺${NSH[top.g]}，他剛好能幫上忙，${A.e}。`;}
+ else{const t=p.t||[];let bi=0;for(let i=1;i<4;i++)if((t[i]||0)>(t[bi]||0))bi=i;const b=BT[bi],big=npos(p)>=3&&bi===2;k=b.k;ix=b.ix;why=big?'他上場最常在籃下出手，禁區得分每多 1 點，他在籃下就更好得分。':`他上場最常做的就是${b.w}，${b.e}。`;}
+ if(old)why=`他已經不會再長了，保護一下，${ANM[ix]}能掉得慢一點。`+why;
+ else{let g=0;try{g=project(p,k,m,1)[0][ix]-p.a[ix];}catch(e){}g=Math.round(g*2)/2;why+=g>=.5?`照他的年紀，一季大概能長 ${g}。`:`不過他這個年紀，一季也長不了多少了。`;}
+ return {k,why};}
+
+/* 目標說清楚：哪個能力、現在多少、練到多少、幾季、練成後比賽裡會怎樣 */
+function gTxt(p,G){const cur=Math.round(gV(G.g,p.a)*10)/10;return `${GU[G.g]} ${cur}，練到 ${GNEED[G.g]} 大概要 ${G.seasons} 季，練起來之後，${GEFF[G.g].replace(/^以後/,'')}。`;}
 function plan(){const S=SZ.S,R=SZ.roster(S.me),{N}=needs(),need=N.map(x=>x.g),rec={},young=[];
  const LG=liveG();R.forEach(p=>{let pick=null;if(p.age<=28){/* 正在練、還練得到的目標先接著練，不半途換 */const cur=LG[p.id]&&goalsFor(p).find(x=>x.g===LG[p.id].g&&!x.done&&x.seasons!=null);if(cur){pick=cur;young.push({p,G:cur});}}
   if(!pick&&p.age<=28){const G=goalsFor(p).filter(x=>!x.done&&x.seasons!=null&&x.seasons<=3).sort((a,b)=>((need.includes(a.g)?need.indexOf(a.g):99)-(need.includes(b.g)?need.indexOf(b.g):99))||(a.seasons-b.seasons)||(a.gap-b.gap));if(G.length){pick=G[0];young.push({p,G:G[0]});}}
-  const r=pick?{k:pick.dir,why:''}:SZ.recPick(p);if(r&&r.k)rec[p.id]={k:r.k,goal:pick,why:r.why||''};});
+  const r=pick?{k:pick.dir,why:''}:altPick(p,N);if(r&&r.k)rec[p.id]={k:r.k,goal:pick,why:r.why||''};});
  return {rec,young};}
 /* 對話內容 */
 function brief(){const S=SZ.S,R=SZ.roster(S.me),{N}=needs(),{rec,young}=plan(),SEG=[],AS=SZ.campMode()==='as',PG=AS?asSeg():null,TDX=AS&&typeof TDL!=='undefined'&&S.day>TDL;
- if(PG)SEG.push(PG);
+ if(PG)SEG.push(...PG.segs);
  /* 全明星賽後：每人只能再換一次，只建議「還沒設定方向」或「照現在速度練不到」的人換；照進度在走的不動 */
  if(AS){const G=liveG();for(const id in rec){const cur=SZ.culOf(id),g=G[id],bad=g&&PG&&PG.L.some(x=>x.p.id===id&&!x.ok&&x.sn==null);if((cur&&!bad)||rec[id].k===cur||(S.culSw&&S.culSw[id]))delete rec[id];}}
- const top=N[0];
+ const top=N[0];let bestId=null;
  if(top){const best=top.pool.filter(p=>top.val(p)<top.need).sort((a,b)=>top.val(b)-top.val(a))[0],bv=best?Math.round(top.val(best)*10)/10:0,yc=young.find(y=>y.G.g===top.g);
   let s1=(PG?'再來看球隊的漏洞：':AS?'教練，全明星賽打完了，先講我們最大的漏洞：':'教練，開季前我先講我們最大的漏洞：')+`${top.t}。`;
-  if(best&&!yc){const gap=Math.round((top.need-bv)*10)/10;s1+=gap<=3?`${CPC(best.id)}${top.u} ${bv}，只差 ${gap} 點；練成的話，${top.eff}。`+(best.age>=29?`可惜他 ${best.age} 歲了，已經練不動。`:((gg=>gg&&gg.seasons!=null?`他 ${best.age} 歲，照他的成長速度大約要 ${gg.seasons} 季，太慢了。`:`他 ${best.age} 歲，照他現在的成長速度，29 歲前練不到。`)(goalsFor(best).find(x=>x.g===top.g)))):`隊上最接近的是${CPC(best.id)}，${top.u} ${Math.round(bv)}，還差 ${gap}。`;}
-  SEG.push({say:s1,sel:best&&best.id,btn:[['繼續','next']]});
-  if(yc){SEG.push({say:`這個缺可以自己練出來：${CPC(yc.p.id)} ${yc.p.age} 歲，${top.u}差 ${yc.G.gap}，大約 ${yc.G.seasons} 季就能練到；練成的話，${top.eff}。${AS&&SZ.culOf(yc.p.id)===yc.G.dir?'他已經在練了，照計畫走就好。':`我會讓他專心練${DIRN[yc.G.dir]}。`}`,sel:yc.p.id,btn:[['繼續','next']]});}
+  if(best&&!yc){const gap=Math.round((top.need-bv)*10)/10;s1+=gap<=3?`最接近的是${CPC(best.id)}，他的${top.u}${/）$/.test(top.u)?'':' '}${bv}，離 ${top.need} 只差 ${gap} 點，練起來的話，${top.eff}。`+(best.age>=29?`可惜他 ${best.age} 歲了，已經練不動了。`:((gg=>gg&&gg.seasons!=null?`不過他 ${best.age} 歲了，照他的速度要 ${gg.seasons} 季，太慢了。`:`可惜他 ${best.age} 歲了，照他的速度，29 歲前練不到。`)(goalsFor(best).find(x=>x.g===top.g)))):`隊上最接近的是${CPC(best.id)}，${top.u}${/）$/.test(top.u)?'':' '}${bv}，離 ${top.need} 還差 ${gap}，差得有點多。`;}
+  bestId=best&&best.id;SEG.push({say:s1,sel:best&&best.id,btn:[['繼續','next']]});
+  if(yc){SEG.push({say:`好消息是，這個缺可以自己練出來。${CPC(yc.p.id)}才 ${yc.p.age} 歲，${GU[yc.G.g]} ${r1(gV(yc.G.g,yc.p.a))}，練到 ${GNEED[yc.G.g]} 大概 ${yc.G.seasons} 季，練起來之後，${top.eff}。${AS&&SZ.culOf(yc.p.id)===yc.G.dir?'他已經在練了，照計畫走就好。':`我會讓他專心練${DIRN[yc.G.dir]}。`}`,sel:yc.p.id,btn:[['繼續','next']]});}
   else{const cond=top.g==='rim'?(p=>(p.a[8]+p.a[10])/2>=82):top.g==='sw'?(p=>npos(p)>=3&&p.a[7]>=80):top.g==='shoot'?(p=>p.a[2]>=80):(p=>p.a[5]>=75);
    const all=Object.values(SZ.PL),fa=all.filter(p=>p.tm==='FA'&&cond(p)).length,lg=all.filter(p=>SZ.AB.includes(p.tm)&&p.tm!==S.me&&cond(p)).length;
    const T={rim:'護框 82 以上的長人',sw:'外線防守 80 以上的長人',shoot:'三分 80 以上的射手',hdl:'運球 75 以上的持球者'}[top.g];
@@ -12659,8 +12680,8 @@ function brief(){const S=SZ.S,R=SZ.roster(S.me),{N}=needs(),{rec,young}=plan(),S
  else SEG.push({say:AS?'球隊的陣容目前沒有明顯的漏洞。':'教練，我看了一下，我們的陣容沒有明顯的漏洞，開季前主要是把每個人的方向排好。',btn:[['繼續','next']]});
  /* 年輕球員 */
  const yl=young.filter(y=>!top||y.G.g!==top.g||!SEG.some(x=>x.sel===y.p.id)).slice(0,3);
- if(AS&&PG){}else if(yl.length)SEG.push({say:'年輕球員的計畫：'+yl.map(y=>`${CPC(y.p.id)} ${y.p.age} 歲，${y.G.n.split('，')[0]}還差 ${y.G.gap}，大約 ${y.G.seasons} 季`).join('；')+'。',sel:yl[0].p.id,btn:[['繼續','next']]});
- else if(R.some(p=>p.age<=24))SEG.push({say:'其他年輕人短期內沒有快練成的目標，我讓他們往最接近練成的方向練。',btn:[['繼續','next']]});
+ if(AS&&PG){}else if(yl.length)SEG.push({say:'年輕人這邊：'+yl.slice(0,2).map(y=>`${CPC(y.p.id)}（${y.p.age} 歲）`+(y.p.id===bestId&&top&&y.G.g!==top.g?`${top.u.split('（')[0]}雖然練不到，但`:'')+gTxt(y.p,y.G)).join('')+(yl.length>2?`其他 ${yl.length-2} 個年輕人我也排好了。`:''),sel:yl[0].p.id,btn:[['繼續','next']]});
+ else if(R.some(p=>p.age<=24))SEG.push({say:'其他年輕人短期內練不出新本事，我讓他們練在場上最常做的事，一樣有幫助。',btn:[['繼續','next']]});
  else{const minAge=Math.min(...R.map(p=>p.age));const T=top?{rim:'有護框天分的長人',sw:'腳步快的長人',shoot:'投得準的射手',hdl:'運球穩的後衛'}[top.g]:'各位置的潛力新秀';
   SEG.push({say:`隊上最年輕的也 ${minAge} 歲了，靠培養很難補。今年選秀可以優先挑${T}，新秀 20 歲左右長得最快，大約兩季就能練起來。`,btn:[['繼續','next']]});}
  /* 老將 */
@@ -12702,7 +12723,7 @@ function cpSeg(){const g=CPS[CPI];if(!g){cpClose();return;}cpSel(g.sel);
     if(typeof toast==='function')toast('🏋 處理完，可以從「手機」最上面的「訓練營」卡回來');},50);}});}
 /* 一個一個看：每人一句建議，可以照建議或自己在畫面上改 */
 function cpOne(n){const L=SZ.roster(SZ.S.me).filter(p=>CPR[p.id]);if(n>=L.length){CPI++;cpSeg();return;}const p=L[n],r=CPR[p.id];cpSel(p.id);
- const line=r.goal?`${CPC(p.id)} ${p.age} 歲：練${DIRN[r.k]}，${r.goal.n.split('，')[0]}還差 ${r.goal.gap}，大約 ${r.goal.seasons} 季。`:`${CPC(p.id)} ${p.age} 歲：${p.age>=30?'保護':'練'}${DIRN[r.k]}。`+(r.why?r.why+'。':(p.age>=30?'讓它掉得慢一點。':''));
+ const line=r.goal?`${CPC(p.id)}（${p.age} 歲），我想讓他練${DIRN[r.k]}。他的${gTxt(p,r.goal)}`:`${CPC(p.id)}（${p.age} 歲），${p.age>=30?'幫他保護':'讓他練'}${DIRN[r.k]}。`+(r.why||'');
  const d=cpBox({tx:line,pg:`${n+1} / ${L.length}`,b:`<button class="o p" data-a="ok">照建議</button><button class="o" data-a="skip">我自己選</button>`});
  d.querySelector('[data-a="ok"]').onclick=()=>{cpApply(p.id,r.k);try{__camp.render();}catch(e){}cpOne(n+1);};d.querySelector('[data-a="skip"]').onclick=()=>cpOne(n+1);d.querySelector('[data-a="x"]').onclick=cpClose;}
 function cpOffer(){const m=SZ.campMode();if(!m)return;const B=brief();CPS=B.SEG;CPR=B.rec;CPI=0;
@@ -12719,7 +12740,7 @@ setTimeout(cpWatch,500);
    ・只讀成長結果，不改成長規則 */
 const GV={rim:a=>(a[8]+a[10])/2,sw:a=>a[7],lockP:a=>a[7],lockI:a=>a[8],thr:a=>a[2],shoot:a=>a[2],hdl:a=>a[5],pas:a=>a[4],post:a=>a[6]};
 const GNEED={rim:82,sw:80,lockP:82,lockI:82,thr:65,shoot:80,hdl:75,pas:88,post:65};
-const GU={rim:'護框',sw:'外線防守',lockP:'外線防守',lockI:'禁區防守',thr:'三分',shoot:'三分',hdl:'運球',pas:'傳球',post:'低位'};
+const GU={rim:'護框（禁區防守和火鍋的平均）',sw:'外線防守',lockP:'外線防守',lockI:'禁區防守',thr:'三分',shoot:'三分',hdl:'運球',pas:'傳球',post:'低位'};
 const GEFF={rim:'以後對手往禁區衝，碰到他反而會吃虧',sw:'以後對手打擋拆，他換防追得上後衛',lockP:'以後對手沒辦法拿速度錯位打他',lockI:'以後對手沒辦法拿體型錯位打他',
  thr:'以後打外線戰術，他不會再被扣命中率',shoot:'全隊的三分平均會被他拉高',hdl:'他拿球的時候失誤會變少',pas:'他組織的時候，隊友投籃更準',post:'碰到小他兩個位置的人守，他會往裡面背框打'};
 function gV(g,a){return GV[g](a);}
@@ -12731,7 +12752,7 @@ function onRep(){const S=SZ.S,R=S&&S.grRep;if(!R||R.cpDone)return;R.cpDone=1;con
  R.list.forEach(x=>{const g=G[x.id];if(!g)return;const p=SZ.PL[x.id],a1=p.a,a0=a1.slice();(x.ch||[]).forEach(c=>{a0[c[0]]-=c[1];});
   const v0=gV(g.g,a0),v1=gV(g.g,a1),ok0=GOALS[g.g].ok(a0,p),ok1=GOALS[g.g].ok(a1,p);let sn=null;try{sn=ok1?0:seasonsTo(p,g.g,x.mpg!=null?x.mpg:mpgOf(p));}catch(e){}
   x.cpg={g:g.g,v0:r1(v0),v1:r1(v1),st:g.v,ok0,ok1,sn,min:(x.why||[]).includes('min'),mpg:x.mpg};
-  if(ok1&&!ok0){g.doneYr=S.yr;(S.news=S.news||[]).unshift({d:S.day,t:`🎉 ${p.zh}練成「${gS(g.g)}」！${GEFF[g.g]}`});}});}
+  if(ok1&&!ok0){g.doneYr=S.yr;(S.news=S.news||[]).unshift({d:S.day,t:`🎉 ${p.zh}的${GU[g.g]}練到 ${GNEED[g.g]} 了！${GEFF[g.g]}`});}});}
 {const _nd=SZ.nextDay;SZ.nextDay=function(){const R0=SZ.S&&SZ.S.grRep;const r=_nd.apply(this,arguments);try{if(SZ.S&&SZ.S.grRep&&SZ.S.grRep!==R0)onRep();}catch(e){console.warn('cp rep',e);}return r;};}
 /* 換季：目標帶到下一季（跟培養方向一樣）；選秀新秀從頭開始 */
 {const _rc=SZ.rollCommit;if(_rc)SZ.rollCommit=function(){const S0=SZ.S,C=Object.assign({},(S0&&S0.cpG)||{});const sum=_rc.apply(this,arguments);
@@ -12739,17 +12760,18 @@ function onRep(){const S=SZ.S,R=S&&S.grRep;if(!R||R.cpDone)return;R.cpDone=1;con
 /* 成長報告上那一行（有目標的球員取代原本的稱號進度） */
 window.__cpCul=x=>{const c=x&&x.cpg;if(!c)return '';const u=GU[c.g],need=GNEED[c.g],gap=r1(need-c.v1),dv=r1(c.v1-c.v0);
  const st='margin-top:3px;font-size:10.5px;font-weight:800;line-height:1.45;';
- if(c.ok1&&!c.ok0)return `<div class="gx-cul" style="${st}font-size:11px;font-weight:900;color:#ffd65a">🎉 練成「${gS(c.g)}」！${u} ${Math.round(c.v0)} → ${Math.round(c.v1)}。${GEFF[c.g]}</div>`;
- if(c.ok1)return `<div class="gx-cul" style="${st}color:#7dffb0">✅ 已練成「${gS(c.g)}」（${u} ${Math.round(c.v1)}）</div>`;
- let t=dv>0?`🎯 ${gS(c.g)}：${u} ${Math.round(c.v0)} → ${Math.round(c.v1)}（+${dv}），還差 ${gap}`:`🎯 ${gS(c.g)}：${u} ${Math.round(c.v1)}，還差 ${gap}`;
+ if(c.ok1&&!c.ok0)return `<div class="gx-cul" style="${st}font-size:11px;font-weight:900;color:#ffd65a">🎉 練成了！${u} ${Math.round(c.v0)} → ${Math.round(c.v1)}，到 ${need} 了。${GEFF[c.g]}</div>`;
+ if(c.ok1)return `<div class="gx-cul" style="${st}color:#7dffb0">✅ 已練成：${u} ${Math.round(c.v1)}，${GEFF[c.g].replace(/^以後/,'')}</div>`;
+ let t=`🎯 ${u}要練到 ${need}：`+(dv>0?`這個月 ${Math.round(c.v0)} → ${Math.round(c.v1)}（+${dv}），還差 ${gap}`:`現在 ${Math.round(c.v1)}，還差 ${gap}`);
  if(dv<=0)t+=c.min?`。上場時間少（場均 ${c.mpg} 分鐘），這個月沒長到`:'。這個月沒長到';else if(c.min)t+=`。上場時間少，長得比較慢`;
  t+=c.sn==null?'。照現在的速度，29 歲前練不到，全明星賽後可以考慮換方向':`，照這速度大約 ${c.sn} 季`;
  return `<div class="gx-cul" style="${st}color:#9fd0ff">${t}</div>`;};
 /* 全明星賽後的訓練營：先講進度 */
 function asSeg(){const S=SZ.S,G=liveG(),RL=(S.grRep&&S.grRep.list)||[],L=Object.keys(G).map(id=>{const p=SZ.PL[id],g=G[id],v=gV(g.g,p.a),ok=GOALS[g.g].ok(p.a,p),rx=RL.find(x=>x.id===id),m=rx&&rx.mpg!=null?rx.mpg:mpgOf(p);let sn=null;try{sn=ok?0:seasonsTo(p,g.g,m);}catch(e){}return {p,g,v,ok,sn,mpg:m};});
  if(!L.length)return null;
- const line=x=>x.ok?`${CPC(x.p.id)}已經練成「${gS(x.g.g)}」了`:`${CPC(x.p.id)}${GU[x.g.g]} ${Math.round(x.g.v)} → ${Math.round(x.v)}，還差 ${r1(GNEED[x.g.g]-x.v)}`+(x.sn==null?`，照現在的速度練不到`+(x.mpg<15?`（上場時間少，場均 ${r1(x.mpg)} 分鐘）`:''):x.v-x.g.v<.5&&x.mpg<15?`，上場時間少（場均 ${r1(x.mpg)} 分鐘），幾乎沒長`:'，照進度在走');
- return {say:'教練，全明星賽打完了，先跟你報告培養進度：'+L.slice(0,4).map(line).join('；')+'。',sel:L[0].p.id,btn:[['繼續','next']],L};}
+ const line=(x,i)=>{const u=GU[x.g.g],nd=GNEED[x.g.g],gp=r1(nd-x.v),grow=Math.round(x.v)>Math.round(x.g.v);if(x.ok)return `${CPC(x.p.id)}已經練成了，${u}到 ${nd}`;if(x.mpg<15&&!grow)return `${CPC(x.p.id)}比較可惜，上場太少（場均 ${r1(x.mpg)} 分鐘），${u}幾乎沒長`+(x.sn==null?'，照這樣練不到，等一下我會建議幫他換個方向':'');return (grow?`${CPC(x.p.id)}的${u}從 ${Math.round(x.g.v)} 練到 ${Math.round(x.v)} 了，離 ${nd} 還差 ${gp}`:`${CPC(x.p.id)}的${u}還在 ${Math.round(x.v)}，離 ${nd} 還差 ${gp}`)+(x.sn==null?'，照現在的速度練不到，等一下我會建議幫他換個方向':['，照進度在走','，進度不錯','，有在穩穩地長'][(i||0)%3]+`。練到之後，${GEFF[x.g.g].replace(/^以後/,'')}`);};
+ /* 一個人一段，畫面同時跳到那位球員 */
+ return {segs:L.slice(0,6).map((x,i)=>({say:(i===0?'教練，全明星賽打完了，先跟你報告一下培養的進度。':'')+line(x,i)+'。',sel:x.p.id,btn:[['繼續','next']]})),L};}
 
 window.__cp={setN:n=>CPN=n,GOALS,goalsFor,seasonsTo,project,impact,mpgOf,KAGE,brief,needs,plan};
 })();
