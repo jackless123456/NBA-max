@@ -13081,6 +13081,44 @@ nxEndDay=async function(){const S=SZ.S;NX.busy=true;nxCloseDlg();const t=$('ttl'
  const ng=SZ.myGame();t.innerHTML=`<div class="page"><div class="m">${nd.m}月</div><div class="n">${nd.d}</div><div class="w">${ng?(ng.h===S.me?'主場 vs ':'客場 @ ')+SZ.TM(ng.h===S.me?ng.a:ng.h).zh:'休息日'}</div></div>`;await nsleep(1000);t.classList.remove('on');
  show('vMorn');await nsleep(200);dk.style.transition='opacity .8s';dk.classList.remove('on');await nsleep(800);dk.style.transition='';NX.busy=false;}
 
+/* ===== sui65：關鍵比賽請教練親自到場指揮（12-22） =====
+   只在遊戲原本判斷的「關鍵比賽」（SZ.big：季後賽關鍵場、開幕戰、復仇戰、宿敵戰、球衣退休之夜、告別戰…）出現。
+   按「結束今天」時，原本的「今晚還有比賽」視窗改成助教請你進場；選直接模擬會再確認一次。
+   「走去球場」「直接模擬」用的都是原本的流程，不改任何比賽計算。 */
+const CC_OPEN={
+ po:['教練，季後賽這種場面，請你親自到場指揮！','教練，這場輸不起，拜託你親自下來帶！','教練，季後賽打到這裡，大家都在等你坐鎮場邊！'],
+ open:['教練，開幕戰全場都在等你，請親自到場指揮！','教練，新球季第一戰，請你親自下來帶隊！'],
+ rev:['教練，老朋友帶隊回來了，這場請你親自到場指揮！','教練，這場復仇戰球員都很想贏，請你親自坐鎮！'],
+ riv:['教練，宿敵戰不能交給運氣，請你親自到場！','教練，跟死對頭交手，請你親自下來指揮！'],
+ hof:['教練，今晚是球衣退休之夜，全場都在，請你親自到場！'],
+ fw:['教練，今晚是告別戰，請你親自到場帶完這一場！'],
+ x:['教練，今晚這場太關鍵了，請你親自到場指揮！','教練，這場很重要，請你親自下來帶！']};
+/* 親自到場才做得到的事（關鍵戰比賽畫面真的有的功能） */
+const CC_WHY=['真的打起來，你可以喊暫停換人、調整持球，甚至直接改主戰術。',
+ '有人陷入犯規麻煩時，要不要讓他繼續打，由你決定。',
+ '最後關頭要不要用犯規戰術，得你下令。',
+ '對方誰手感發燙，你可以在球場上臨時換人去守他。'];
+const CC_END=['直接模擬的話，整場只照白板計畫打到底，這些臨場決定你都插不上手。','要是直接模擬，就只會照白板打完，暫停、換人這些你都沒辦法出手。'];
+function ccLine(B){const S=SZ.S,H=S.ccH=S.ccH||{o:{},w:[],e:[]};const k=CC_OPEN[B.k]?B.k:'x',L=CC_OPEN[k];
+ const uo=H.o[k]=H.o[k]||[];let oi=[...L.keys()].find(i=>uo.slice(-Math.min(2,L.length-1)).indexOf(i)<0);if(oi==null)oi=0;uo.push(oi);if(uo.length>4)uo.splice(0,uo.length-4);
+ /* 理由每次挑 2 句，跟上一次不同組合 */const last=H.w.slice(-2);let ws=[0,1,2,3].filter(i=>last.indexOf(i)<0);if(ws.length<2)ws=[0,1,2,3];ws=ws.slice(0,2);H.w=ws.slice();
+ let ei=H.e.length&&H.e[H.e.length-1]===0?1:0;H.e=[ei];
+ return [L[oi],CC_WHY[ws[0]]+CC_WHY[ws[1]],CC_END[ei]];}
+{const _ed65=$('endDay').onclick;$('endDay').onclick=async function(){const r=await _ed65.apply(this,arguments);try{
+ const eG=$('eG'),eS=$('eS');const B=nxBigToday();if(!eG||!eS||!B||!$('ov').classList.contains('on'))return r;
+ const goG=eG.onclick,goS=eS.onclick,x=nxTodayInfo();const ln=ccLine(B);
+ nxOpen(`<div style="font-size:11px;letter-spacing:.35em;color:#ffb347;font-weight:800">${B.en||''}</div><h3 style="margin-top:2px">🔥 ${B.title}</h3>
+  <div class="sub" style="font-size:12.5px;color:#cfd5e2;margin-top:4px">${B.sub||''}${x?`　${x.home?'主場':'客場'}對 ${x.op.zh}（${x.rec}）`:''}</div>
+  <div style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 12px">
+   <div style="font-size:26px;line-height:1">🧑‍💼</div><div style="font-size:13.5px;line-height:1.6;color:#eef1f7"><b style="color:#ffd56a">${ln[0]}</b><br>${ln[1]}<br><span style="color:#aab3c5">${ln[2]}</span>
+   <div style="font-size:11px;color:#8b95a8;margin-top:4px">— 助理教練 Mike Carter</div></div></div>
+  <div class="opts" style="justify-content:flex-end;align-items:center;gap:10px;margin-top:14px"><button class="opt" id="eS" style="font-size:11.5px;padding:6px 10px;opacity:.75">還是直接模擬</button><button class="opt pri" id="eG" style="font-size:15px;padding:10px 22px">🏟️ 走去球場，親自指揮</button></div>`);
+ $('eG').onclick=goG;
+ $('eS').onclick=()=>{nxOpen(`<h3>確定不親自指揮？</h3><div class="sub" style="font-size:13px;color:#cfd5e2;margin-top:6px;line-height:1.6">今晚是「${B.title}」。直接模擬就只照白板計畫打，暫停、換人、犯規戰術都不會由你決定。</div>
+   <div class="opts" style="justify-content:flex-end;align-items:center;gap:10px;margin-top:14px"><button class="opt" id="eS" style="font-size:12px">確定直接模擬</button><button class="opt pri" id="eG" style="font-size:14px;padding:9px 18px">好，我去球場</button></div>`);
+  $('eG').onclick=goG;$('eS').onclick=goS;};
+}catch(e){console.warn('cc',e);}return r;};}
+
 }
 </script><script>
 /* 離線版：第一次開啟後存在手機裡；之後沒網路也能開。新版本在背景下載完整才會換上。 */
