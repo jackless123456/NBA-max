@@ -13119,6 +13119,32 @@ function ccLine(B){const S=SZ.S,H=S.ccH=S.ccH||{o:{},w:[],e:[]};const k=CC_OPEN[
   $('eG').onclick=goG;$('eS').onclick=goS;};
 }catch(e){console.warn('cc',e);}return r;};}
 
+/* ===== sui66：點一下不會跳回最上面（12-22） =====
+   遊戲很多畫面是「點一下就整塊重畫」，重畫後捲動位置會被歸零。
+   這裡在重畫前記住每個捲動區塊的位置，重畫完如果還是同一個區塊、同一類內容，就捲回原位。
+   切換分頁（點分頁按鈕）或換成另一份內容時，照常從最上面開始。主畫面和所有內嵌畫面（白板、關鍵戰、球員卡…）都裝。
+   只動捲動位置，不改任何遊戲內容。 */
+function ksPatch(w){try{if(!w||w.__keepScroll)return;const EP=w.Element&&w.Element.prototype;const D=EP&&Object.getOwnPropertyDescriptor(EP,'innerHTML');if(!D||!D.set||!D.get)return;w.__keepScroll=1;
+ /* 監聽掛在 window 上：內嵌畫面換頁時 window 會沿用、document 會換新 */
+ const REG=new Set();let skip=0;w.__ksREG=REG;w.__ksSkip=()=>skip;
+ w.addEventListener('scroll',e=>{const t=e.target;if(t&&t.nodeType===1)REG.add(t);},true);
+ /* 點分頁按鈕＝要看新的一頁，從最上面開始 */
+ w.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.target.closest('.ptabs button,[class*="tabs"]>*,[class*="tabs"] button,[class*="tab"]>button,[role="tab"],.tab,.tabbtn'):null;if(t){skip=1;clearTimeout(w.__ksT);w.__ksT=setTimeout(()=>{skip=0;},1200);}},true);
+ const pathOf=(root,el)=>{const p=[];while(el&&el!==root){const par=el.parentElement;if(!par)return null;p.unshift(Array.prototype.indexOf.call(par.children,el));el=par;}return el===root?p:null;};
+ const at=(root,p)=>{let el=root;for(let i=0;i<p.length&&el;i++)el=el.children[p[i]];return el;};
+ const sig=el=>{const f=el.firstElementChild;return el.tagName+'.'+el.className+'>'+(f?f.tagName+'.'+f.className+':'+(f.textContent||'').replace(/\s+/g,'').slice(0,2):'');};
+ Object.defineProperty(EP,'innerHTML',{configurable:true,enumerable:D.enumerable,get(){return D.get.call(this);},set(v){
+  let S=null;
+  if(skip){skip=0;}else if(REG.size){REG.forEach(el=>{if(!el.isConnected){REG.delete(el);return;}if((el.scrollTop>0||el.scrollLeft>0)&&(el===this||this.contains(el))){const p=el===this?[]:pathOf(this,el);if(p)(S=S||[]).push([p,sig(el),el.scrollTop,el.scrollLeft]);}});}
+  D.set.call(this,v);
+  if(S)S.forEach(x=>{const el=at(this,x[0]);if(el&&sig(el)===x[1]){el.scrollTop=x[2];el.scrollLeft=x[3];REG.add(el);}});}});
+ /* 這個畫面裡再開的內嵌畫面也一起裝 */
+ /* 內嵌畫面的 load 不會傳到 window，只會經過 document */
+ w.document.addEventListener('load',e=>{const f=e.target;if(f&&f.tagName==='IFRAME'){try{ksPatch(f.contentWindow);}catch(_){}}},true);
+ Array.prototype.forEach.call(w.document.querySelectorAll('iframe'),f=>{try{ksPatch(f.contentWindow);}catch(_){}});
+}catch(e){console.warn('keepScroll',e);}}
+ksPatch(window);window.__ksPatch=ksPatch;
+
 }
 </script><script>
 /* 離線版：第一次開啟後存在手機裡；之後沒網路也能開。新版本在背景下載完整才會換上。 */
